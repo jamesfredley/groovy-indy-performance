@@ -1,0 +1,147 @@
+plugins {
+    id 'groovy'
+    id 'application'
+}
+
+// Configuration for testing with different Groovy versions
+// Set via -PgroovyVersion=x.x.x or defaults to 4.0.30
+def groovyVersion = project.hasProperty('groovyVersion') ? project.property('groovyVersion') : '4.0.30'
+
+// Enable indy by default for Groovy 4 testing
+// Can be disabled with -PuseIndy=false
+def useIndy = project.hasProperty('useIndy') ? project.property('useIndy').toBoolean() : true
+
+repositories {
+    // Maven local first - for testing with locally published optimized Groovy builds
+    mavenLocal()
+    mavenCentral()
+}
+
+dependencies {
+    // Use the configured Groovy version
+    implementation "org.apache.groovy:groovy:${groovyVersion}"
+    implementation "org.apache.groovy:groovy-sql:${groovyVersion}"
+    
+    // Testing dependencies
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Configure Groovy compilation with indy support
+tasks.withType(GroovyCompile).configureEach {
+    groovyOptions.optimizationOptions.indy = useIndy
+    groovyOptions.encoding = 'UTF-8'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+application {
+    mainClass = 'groovy.indy.performance.LoopsBenchmark'
+}
+
+// Task to run the simple loops benchmark
+tasks.register('runLoops', JavaExec) {
+    group = 'benchmark'
+    description = 'Run the simple loops performance benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'groovy.indy.performance.LoopsBenchmark'
+    
+    // JVM arguments for performance testing
+    jvmArgs = [
+        '-Xmx4g',
+        '-XX:+UseG1GC',
+        // Uncomment to enable indy optimization threshold tuning
+        // '-Dgroovy.indy.optimize.threshold=10000',
+        // '-Dgroovy.indy.fallback.threshold=10000',
+    ]
+    
+    // Pass through any system properties
+    systemProperties System.properties.findAll { it.key.startsWith('groovy.') }
+}
+
+// Task to run the comprehensive benchmark
+tasks.register('runBenchmark', JavaExec) {
+    group = 'benchmark'
+    description = 'Run the comprehensive performance benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'groovy.indy.performance.ComprehensiveBenchmark'
+    
+    jvmArgs = [
+        '-Xmx4g',
+        '-XX:+UseG1GC',
+    ]
+    
+    systemProperties System.properties.findAll { it.key.startsWith('groovy.') }
+}
+
+// Task to run method invocation benchmark (from GROOVY-10307)
+tasks.register('runMethodBenchmark', JavaExec) {
+    group = 'benchmark'
+    description = 'Run the method invocation benchmark (from GROOVY-10307)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'groovy.indy.performance.MethodInvocationBenchmark'
+    
+    jvmArgs = [
+        '-Xmx4g',
+        '-XX:+UseG1GC',
+    ]
+    
+    systemProperties System.properties.findAll { it.key.startsWith('groovy.') }
+}
+
+// Task to run closure benchmark
+tasks.register('runClosureBenchmark', JavaExec) {
+    group = 'benchmark'
+    description = 'Run the closure performance benchmark'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'groovy.indy.performance.ClosureBenchmark'
+    
+    jvmArgs = [
+        '-Xmx4g',
+        '-XX:+UseG1GC',
+    ]
+    
+    systemProperties System.properties.findAll { it.key.startsWith('groovy.') }
+}
+
+// Task to run all benchmarks
+tasks.register('runAllBenchmarks') {
+    group = 'benchmark'
+    description = 'Run all performance benchmarks'
+    dependsOn 'runLoops', 'runMethodBenchmark', 'runClosureBenchmark', 'runBenchmark'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// Print configuration info
+tasks.register('showConfig') {
+    group = 'help'
+    description = 'Show the current build configuration'
+    doLast {
+        println "=" * 60
+        println "Groovy Indy Performance Test Configuration"
+        println "=" * 60
+        println "Groovy Version: ${groovyVersion}"
+        println "Use Indy: ${useIndy}"
+        println "Java Version: ${java.toolchain.languageVersion.get()}"
+        println ""
+        println "To use a different Groovy version:"
+        println "  ./gradlew runLoops -PgroovyVersion=4.0.24"
+        println ""
+        println "To test with locally published Groovy:"
+        println "  ./gradlew runLoops -PgroovyVersion=4.0.25-SNAPSHOT"
+        println ""
+        println "To disable indy:"
+        println "  ./gradlew runLoops -PuseIndy=false"
+        println ""
+        println "To set indy optimization thresholds:"
+        println "  ./gradlew runLoops -Dgroovy.indy.optimize.threshold=200"
+        println "=" * 60
+    }
+}
